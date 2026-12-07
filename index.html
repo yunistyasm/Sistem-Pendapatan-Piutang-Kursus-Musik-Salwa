@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=block" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20260930-program-cards">
+  <link rel="stylesheet" href="style.css?v=20261207-supabase-auth">
 </head>
 <body>
-  <div class="app-shell">
+  <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
       <a class="brand" href="#dashboard" aria-label="Salwa Music, dashboard">
         <span class="brand-mark" aria-hidden="true">S</span>
@@ -36,7 +36,7 @@
     <main class="main-content">
       <header class="topbar">
         <div><p class="eyebrow">SALWA MUSIC <span>/</span> KEUANGAN</p><h1 id="pageTitle">Dashboard</h1></div>
-        <div class="top-actions"><span class="date-pill" id="todayText"></span><div class="notification-wrap"><button class="notification-btn" id="notificationToggle" type="button" aria-label="Notifikasi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="notificationCount" class="notification-count hidden">0</span></button><section id="notificationPanel" class="notification-panel hidden" aria-label="Notifikasi"><h2>Notifikasi</h2><div id="notificationList"></div></section></div><span class="avatar" aria-label="Salwa Music">SM</span></div>
+        <div class="top-actions"><span class="date-pill" id="todayText"></span><div class="notification-wrap"><button class="notification-btn" id="notificationToggle" type="button" aria-label="Notifikasi" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span id="notificationCount" class="notification-count hidden">0</span></button><section id="notificationPanel" class="notification-panel hidden" aria-label="Notifikasi"><h2>Notifikasi</h2><div id="notificationList"></div></section></div><span id="authEmail" class="auth-email"></span><button id="logoutButton" class="logout-btn" type="button">Keluar</button><span class="avatar" aria-label="Salwa Music">SM</span></div>
       </header>
 
       <section id="dashboard" class="page active-page">
@@ -119,9 +119,9 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-  <script src="config.js"></script>
+  <script src="../config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <script src="script.js?v=20261108-wa-plain-text"></script>
+  <script src="script.js?v=20261207-owner-role"></script>
 </body>
 </html>
