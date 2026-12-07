@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#203b32">
+  <title>Masuk | Salwa Music</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261207-supabase-auth">
+</head>
+<body class="login-page">
+  <main class="login-layout">
+    <section class="login-art" aria-label="Salwa Music">
+      <img src="https://images.unsplash.com/photo-1520523839897-bd0b52f945a0?auto=format&amp;fit=crop&amp;w=1400&amp;q=85" alt="Piano di ruang musik" fetchpriority="high">
+      <a class="login-brand" href="index.html" aria-label="Salwa Music">
+        <span class="login-brand-mark" aria-hidden="true">S</span>
+        <span><strong>Salwa Music</strong><small>Administrasi kursus</small></span>
+      </a>
+      <div class="login-art-copy">
+        <p class="eyebrow">SALWA MUSIC · STUDIO ADMINISTRATION</p>
+        <h1>Ruang tertata untuk perjalanan musik.</h1>
+        <p>Masuk untuk melanjutkan pengelolaan kursus dan administrasi.</p>
+      </div>
+      <p class="login-art-footer">SALWA MUSIC · YOGYAKARTA</p>
+    </section>
+    <section class="login-panel" aria-labelledby="loginTitle">
+      <div class="login-form-wrap">
+        <p class="login-eyebrow">AKSES ADMINISTRASI</p>
+        <h2 id="loginTitle">Selamat datang</h2>
+        <p class="login-intro">Masuk menggunakan akun Salwa Music Anda.</p>
+        <form id="loginForm" class="login-form">
+          <div class="login-field">
+            <label for="loginEmail">Email</label>
+            <input id="loginEmail" name="email" type="email" autocomplete="username" placeholder="nama@email.com" required>
+          </div>
+          <div class="login-field">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="Masukkan password" required>
+          </div>
+          <p id="loginError" class="login-error" role="alert" aria-live="polite"></p>
+          <button id="loginSubmit" class="login-submit" type="submit">Masuk ke dashboard</button>
+        </form>
+        <p class="login-note">Akun dikelola melalui Supabase Authentication.</p>
+      </div>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../backend/config.js"></script>
+  <script src="login.js?v=20261207-supabase-auth"></script>
+</body>
+</html>
