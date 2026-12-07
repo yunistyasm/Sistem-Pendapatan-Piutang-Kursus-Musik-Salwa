@@ -434,6 +434,7 @@ body{background:#f4f1eb;color:#172945;font-family:"Plus Jakarta Sans",sans-serif
 .print-btn{background:#e4eef6;color:#2c678e;font-size:17px}
 .receipt-modal{width:min(520px,100%);padding:20px;background:#f5f3ee}
 .receipt-actions{display:flex;justify-content:flex-end;gap:8px;margin:0 auto 12px;max-width:390px}
+.receipt-actions{flex-wrap:wrap}
 .receipt-actions button{display:inline-flex;align-items:center;gap:7px}
 .receipt-paper{width:min(100%,390px);margin:0 auto;padding:25px 23px;border:1px dashed #c9c2b5;background:#fff;color:#273347;font:11px/1.55 "Consolas","Courier New",monospace;box-shadow:0 5px 20px rgba(23,41,69,.07)}
 .receipt-header{text-align:center}
@@ -557,6 +558,50 @@ body{background:#f4f1eb;color:#172945;font-family:"Plus Jakarta Sans",sans-serif
 }
 
 .dashboard-overview{display:block;margin-bottom:16px}
+
+.auth-email{max-width:180px;overflow:hidden;color:#778077;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.logout-btn{min-height:32px;padding:7px 10px;border:1px solid #d6ddd4;border-radius:4px;background:#fff;color:#45604d;font-size:10px;font-weight:700}
+.logout-btn:hover{background:#edf1e9}
+.login-page{min-height:100vh;background:#f3f5ef;color:#263b32}
+.login-layout{display:grid;min-height:100vh;grid-template-columns:minmax(0,1.08fr) minmax(400px,.92fr)}
+.login-art{position:relative;display:flex;min-height:100vh;flex-direction:column;justify-content:space-between;overflow:hidden;padding:38px 5vw 30px;background:#203b32;color:#fff}
+.login-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:.76}
+.login-art::after{position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,42,33,.2),rgba(22,42,33,.82));content:""}
+.login-art>*:not(img){position:relative;z-index:1}
+.login-brand{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none}
+.login-brand-mark{display:grid;width:42px;height:42px;place-items:center;border:1px solid rgba(255,255,255,.62);border-radius:50%;color:#e1c36a;font:700 21px "Plus Jakarta Sans",sans-serif}
+.login-brand strong,.login-brand small{display:block}
+.login-brand strong{font:700 15px "Plus Jakarta Sans",sans-serif}
+.login-brand small{margin-top:3px;color:rgba(255,255,255,.72);font-size:10px}
+.login-art-copy{max-width:510px;margin:0 0 5vh}
+.login-art-copy .eyebrow{color:#e4ca82}
+.login-art-copy h1{max-width:490px;margin:12px 0;font:600 clamp(32px,4vw,54px)/1.08 "Playfair Display",serif;letter-spacing:0}
+.login-art-copy p{max-width:390px;color:rgba(255,255,255,.82);font-size:12px;line-height:1.7}
+.login-art-footer{color:rgba(255,255,255,.65);font-size:9px;letter-spacing:1px}
+.login-panel{display:grid;min-height:100vh;place-items:center;padding:44px}
+.login-form-wrap{width:min(100%,390px)}
+.login-eyebrow{margin-bottom:10px;color:#9a7844;font-size:9px;font-weight:800;letter-spacing:1.4px}
+.login-form-wrap h2{color:#263b32;font:600 30px/1.2 "Playfair Display",serif;letter-spacing:0}
+.login-intro{margin:9px 0 27px;color:#788078;font-size:11px;line-height:1.6}
+.login-form{display:grid;gap:16px}
+.login-field label{display:block;margin-bottom:7px;color:#46534a;font-size:10px;font-weight:700}
+.login-field input{width:100%;min-height:44px;padding:11px 12px;border:1px solid #d9dfd4;border-radius:4px;outline:0;background:#fff;color:#263b32;font-size:12px}
+.login-field input:focus{border-color:#9a7844;box-shadow:0 0 0 3px rgba(154,120,68,.13)}
+.login-submit{display:flex;min-height:44px;align-items:center;justify-content:center;gap:8px;margin-top:3px;border:1px solid #37634d;border-radius:4px;background:#37634d;color:#fff;font-size:11px;font-weight:700;transition:background .2s}
+.login-submit:hover{background:#264b39}
+.login-submit:disabled{cursor:wait;opacity:.7}
+.login-error{min-height:18px;color:#ad5948;font-size:10px;line-height:1.5}
+.login-note{margin-top:28px;padding-top:16px;border-top:1px solid #e1e5dc;color:#92988f;font-size:9px;line-height:1.6}
+@media(max-width:760px){
+	.login-layout{grid-template-columns:1fr}
+	.login-art{min-height:210px;padding:20px 22px}
+	.login-art-copy{margin:38px 0 0}
+	.login-art-copy h1{max-width:360px;font-size:30px}
+	.login-art-copy p,.login-art-footer{display:none}
+	.login-panel{min-height:auto;padding:35px 22px 48px}
+	.login-form-wrap{max-width:430px}
+	.auth-email{display:none}
+}
 .dashboard-overview .welcome-band{height:auto;min-height:238px;flex-direction:row;align-items:center;justify-content:space-between;gap:24px;margin-bottom:17px;padding:25px 26px 25px 32px}
 .dashboard-overview .welcome-copy{max-width:61%}
 .dashboard-overview .welcome-band h2{margin:12px 0 9px;font-size:42px;line-height:1.12}
@@ -602,4 +647,3 @@ body{background:#f4f1eb;color:#172945;font-family:"Plus Jakarta Sans",sans-serif
 	.chart-wrap{height:190px}
 	.donut-wrap{height:205px}
 }
-
