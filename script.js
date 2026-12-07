@@ -1,5 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
-const state={siswa:[],program:[],tagihan:[],pembayaran:[]};
+const state={siswa:[],program:[],tagihan:[],pembayaran:[],userRole:"admin"};
 const dashboardCacheKey="salwa-music-dashboard-stats-v1";
 const settingsStorageKey="salwa-music-settings-v1";
 const appSettings={name:"Salwa Music",adminName:"Admin",address:"Jl. Panembahan Senopati No. 45, Gondomanan, Yogyakarta",phone:"0812-3456-7890",bank:"",accountName:"",accountNumber:"",logoData:""};
@@ -11,6 +10,13 @@ const rupiah=value=>new Intl.NumberFormat("id-ID",{style:"currency",currency:"ID
 const esc=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[char]));
 const todayISO=()=>{const date=new Date();return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`};
 const dateText=value=>value?new Date(`${value.slice(0,10)}T00:00:00`).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}):"-";
+function installmentDueDate(firstDueDate,interval,installmentIndex){
+  const [year,month,day]=firstDueDate.split("-").map(Number);
+  const date=interval==="mingguan"
+    ?new Date(year,month-1,day+installmentIndex*7)
+    :new Date(year,month-1+installmentIndex,Math.min(day,new Date(year,month+installmentIndex,0).getDate()));
+  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+}
 const pageTitles={dashboard:"Dashboard",siswa:"Data siswa",program:"Program kursus",tagihan:"Tagihan",pembayaran:"Pembayaran",laporan:"Laporan",pengaturan:"Pengaturan",pengguna:"Manajemen Pengguna"};
 let toastTimer;
 let siswaPage=1;
@@ -18,6 +24,20 @@ const siswaPageSize=10;
 let pendingLogoData=null;
 
 function toast(message){const element=$("toast");element.textContent=message;element.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>element.classList.remove("show"),2800)}
+async function logActivity(action,target){
+  try{
+    const {data,error}=await supabaseClient.auth.getSession();
+    const userId=data?.session?.user?.id;
+    if(error||!userId)throw error||new Error("Sesi pengguna tidak ditemukan.");
+    const {error:logError}=await supabaseClient.from("log_aktivitas").insert({user_id:userId,aksi:action,tabel_target:target});
+    if(logError)throw logError;
+    return true;
+  }catch(error){
+    console.error("Gagal mencatat aktivitas:",error);
+    toast("Perubahan berhasil, tetapi log aktivitas gagal disimpan.");
+    return false;
+  }
+}
 function restoreDashboardCache(){
   try{
     const cachedDashboard=JSON.parse(localStorage.getItem(dashboardCacheKey)||"null");
@@ -264,9 +284,9 @@ function invoiceReminder(invoice){
     "------------------------------",
     "",
     "*Pembayaran bisa melalui:*",
-    "• Tunai di studio",
-    "• Transfer bank",
-    "• QRIS",
+    "- Tunai di studio",
+    "- Transfer bank",
+    "- QRIS",
     ...bankDetails,
     "",
     "Mohon lakukan pembayaran sebelum jatuh tempo, ya. Terima kasih.",
@@ -286,6 +306,7 @@ window.openBulkInvoiceReminders=()=>{
   openModal(`<h2 id="modalTitle" class="modal-title">Kirim pengingat</h2><p class="modal-sub">Pilih “Buka WhatsApp” pada tiap siswa untuk meninjau dan mengirim pesannya.</p><div class="bulk-reminder-list">${rows}</div>`);
 };
 function renderPembayaran(){
+  const canManagePayments=state.userRole==="owner";
   const query=$("searchPembayaran").value.trim().toLocaleLowerCase("id");
   const start=$("paymentDateFrom").value;const end=$("paymentDateTo").value;
   const periodPayments=state.pembayaran.filter(payment=>{const date=payment.tanggal_bayar?.slice(0,10)||"";return(!start||date>=start)&&(!end||date<=end)});
@@ -293,6 +314,7 @@ function renderPembayaran(){
   $("paymentFilteredTotal").textContent=`${periodPayments.length} pembayaran · ${verifiedPayments.length} terverifikasi · Total penerimaan ${rupiah(verifiedPayments.reduce((sum,payment)=>sum+Number(payment.jumlah_bayar),0))}`;
   const rows=periodPayments.filter(payment=>{const invoice=state.tagihan.find(item=>item.id_tagihan===payment.id_tagihan);return `${studentName(invoice?.id_siswa)} ${payment.referensi||""} ${invoiceNumber(payment.id_tagihan)}`.toLocaleLowerCase("id").includes(query)}).map(payment=>{const invoice=state.tagihan.find(item=>item.id_tagihan===payment.id_tagihan);return `<tr><td>${dateText(payment.tanggal_bayar)}</td><td class="item-name">${esc(studentName(invoice?.id_siswa))}</td><td><span class="id-pill">${invoiceNumber(payment.id_tagihan)}</span></td><td>${esc(payment.metode)}</td><td>${esc(payment.referensi||"-")}</td><td class="amount">${rupiah(payment.jumlah_bayar)}</td><td>${statusBadge(payment.status_verifikasi)}</td><td><div class="action-group">${payment.status_verifikasi==="Pending"?`<button class="icon-btn verify-btn" aria-label="Verifikasi pembayaran" title="Verifikasi pembayaran" onclick="verifyPayment(${payment.id_pembayaran})">✓</button>`:""}${isVerifiedPayment(payment)?`<button class="icon-btn print-btn" aria-label="Cetak struk pembayaran" title="Cetak struk" onclick="openPaymentReceipt(${payment.id_pembayaran})">⎙</button>`:""}<button class="icon-btn edit-btn" aria-label="Edit pembayaran" title="Edit pembayaran" onclick="editPembayaran(${payment.id_pembayaran})">✎</button><button class="icon-btn delete-btn" aria-label="Hapus pembayaran" title="Hapus pembayaran" onclick="deletePembayaran(${payment.id_pembayaran})">×</button></div></td></tr>`}).join("");
   $("pembayaranTable").innerHTML=rows||emptyRow(8,"Belum ada pembayaran untuk pencarian ini.");
+  if(!canManagePayments)$("pembayaranTable").querySelectorAll(".verify-btn,.delete-btn").forEach(button=>button.remove());
 }
 function renderReports(){
   const currentYear=new Date().getFullYear();const years=[...new Set([currentYear,...state.pembayaran.filter(isVerifiedPayment).map(payment=>Number(payment.tanggal_bayar?.slice(0,4)))].filter(Number.isFinite))].sort((a,b)=>b-a);
@@ -450,15 +472,28 @@ $("importSiswaFile").addEventListener("change",event=>{
     event.target.value="";
   }});
 });
-window.openStudentDetail=id=>{
+window.openStudentDetail=async id=>{
   const student=state.siswa.find(item=>item.id_siswa===Number(id));if(!student)return;
   const invoices=state.tagihan.filter(invoice=>invoice.id_siswa===student.id_siswa);
   const invoiceRows=invoices.map(invoice=>`<tr><td>${invoiceNumber(invoice.id_tagihan)}</td><td>${esc(programName(invoice.id_program))}</td><td>${esc(invoice.periode)}</td><td>${rupiah(balance(invoice))}</td><td>${statusBadge(invoiceStatus(invoice))}</td></tr>`).join("");
+  let schedules=[];let scheduleError=null;
+  if(invoices.length){
+    const result=await supabaseClient.from("jadwal_cicilan").select("id_jadwal,id_tagihan,urutan_cicilan,tanggal_jatuh_tempo,jumlah_cicilan,status").in("id_tagihan",invoices.map(invoice=>invoice.id_tagihan)).order("id_tagihan").order("urutan_cicilan");
+    schedules=result.data||[];scheduleError=result.error;
+  }
+  const invoiceById=new Map(invoices.map(invoice=>[Number(invoice.id_tagihan),invoice]));
+  const scheduleRows=schedules.map(schedule=>{
+    const invoice=invoiceById.get(Number(schedule.id_tagihan));
+    const status=schedule.status==="Belum dibayar"&&schedule.tanggal_jatuh_tempo<todayISO()?"Telat":schedule.status;
+    return `<tr><td>Cicilan ke-${Number(schedule.urutan_cicilan)}<small class="cell-sub">${invoiceNumber(schedule.id_tagihan)} · ${esc(programName(invoice?.id_program))}</small></td><td>${dateText(schedule.tanggal_jatuh_tempo)}</td><td>${rupiah(schedule.jumlah_cicilan)}</td><td>${statusBadge(status)}</td></tr>`;
+  }).join("");
   const payments=state.pembayaran.filter(payment=>invoices.some(invoice=>invoice.id_tagihan===payment.id_tagihan)).sort((a,b)=>b.tanggal_bayar.localeCompare(a.tanggal_bayar));
   const paymentRows=payments.map(payment=>`<tr><td>${dateText(payment.tanggal_bayar)}</td><td>${invoiceNumber(payment.id_tagihan)}</td><td>${esc(payment.metode)}</td><td>${rupiah(payment.jumlah_bayar)}</td></tr>`).join("");
-  openModal(`<h2 id="modalTitle" class="modal-title">${esc(student.nama_siswa)}</h2><p class="modal-sub">${esc(student.no_telepon||"Tanpa nomor telepon")} · ${esc(student.email||"Tanpa email")} · ${statusBadge(student.aktif?"Aktif":"Nonaktif")}</p><div class="student-detail-section"><h3>Riwayat kursus & tagihan</h3><div class="table-wrap"><table><thead><tr><th>Tagihan</th><th>Program</th><th>Periode</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${invoiceRows||`<tr><td colspan="5" class="empty">Belum ada riwayat kursus.</td></tr>`}</tbody></table></div></div><div class="student-detail-section"><h3>Riwayat pembayaran</h3><div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Tagihan</th><th>Metode</th><th>Jumlah</th></tr></thead><tbody>${paymentRows||`<tr><td colspan="4" class="empty">Belum ada pembayaran.</td></tr>`}</tbody></table></div></div>`);
+  const scheduleEmptyMessage=scheduleError?"Jadwal cicilan gagal dimuat.":"Belum ada jadwal cicilan.";
+  openModal(`<h2 id="modalTitle" class="modal-title">${esc(student.nama_siswa)}</h2><p class="modal-sub">${esc(student.no_telepon||"Tanpa nomor telepon")} · ${esc(student.email||"Tanpa email")} · ${statusBadge(student.aktif?"Aktif":"Nonaktif")}</p><div class="student-detail-section"><h3>Riwayat kursus & tagihan</h3><div class="table-wrap"><table><thead><tr><th>Tagihan</th><th>Program</th><th>Periode</th><th>Sisa</th><th>Status</th></tr></thead><tbody>${invoiceRows||`<tr><td colspan="5" class="empty">Belum ada riwayat kursus.</td></tr>`}</tbody></table></div></div><div class="student-detail-section"><h3>Jadwal cicilan</h3><div class="table-wrap"><table><thead><tr><th>Cicilan</th><th>Tanggal</th><th>Nominal</th><th>Status</th></tr></thead><tbody>${scheduleRows||`<tr><td colspan="4" class="empty">${scheduleEmptyMessage}</td></tr>`}</tbody></table></div></div><div class="student-detail-section"><h3>Riwayat pembayaran</h3><div class="table-wrap"><table><thead><tr><th>Tanggal</th><th>Tagihan</th><th>Metode</th><th>Jumlah</th></tr></thead><tbody>${paymentRows||`<tr><td colspan="4" class="empty">Belum ada pembayaran.</td></tr>`}</tbody></table></div></div>`);
+  if(scheduleError)toast(`Gagal memuat jadwal cicilan: ${scheduleError.message}`);
 };
-async function saveRecord(table,payload,idColumn,id){const query=id?supabaseClient.from(table).update(payload).eq(idColumn,id):supabaseClient.from(table).insert(payload);const {error}=await query;if(error){toast(error.message);return false}closeModal();await loadAll();return true}
+async function saveRecord(table,payload,idColumn,id){const query=id?supabaseClient.from(table).update(payload).eq(idColumn,id):supabaseClient.from(table).insert(payload);const {error}=await query;if(error){toast(error.message);return false}if(id&&["tagihan","pembayaran"].includes(table))await logActivity("UPDATE",table);closeModal();await loadAll();return true}
 function modalForm(title,subtitle,fields,buttonText){return `<h2 id="modalTitle" class="modal-title">${title}</h2><p class="modal-sub">${subtitle}</p><form id="recordForm" class="form-grid">${fields}<button class="modal-submit" type="submit">${buttonText}</button></form>`}
 function field(label,id,value="",type="text",required=true,extra=""){return `<div class="form-group"><label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(value)}" ${required?"required":""} ${extra}></div>`}
 function selectField(label,id,options,value){return `<div class="form-group"><label for="${id}">${label}</label><select id="${id}" required>${options.map(option=>`<option value="${option.value}" ${String(option.value)===String(value)?"selected":""}>${esc(option.label)}</option>`).join("")}</select></div>`}
@@ -486,35 +521,142 @@ $("addTagihanBtn").onclick=()=>tagihanForm();
 function tagihanForm(id=null,selectedProgramId=null){
   if(!state.siswa.length||!state.program.length)return toast("Tambahkan data siswa dan program aktif terlebih dahulu.");
   const invoice=state.tagihan.find(item=>item.id_tagihan===id);const chosenProgramId=invoice?.id_program??selectedProgramId;const students=activeOptions(state.siswa,"id_siswa","nama_siswa",invoice?.id_siswa);const programs=activeOptions(state.program,"id_program","nama_program",chosenProgramId);
-  const fields=selectField("Siswa","fSiswa",students,invoice?.id_siswa)+selectField("Program kursus","fProgram",programs,chosenProgramId)+field("Periode tagihan","fPeriode",invoice?.periode||new Date().toLocaleDateString("id-ID",{month:"long",year:"numeric"}))+field("Tanggal diterbitkan","fTerbit",invoice?.tanggal_terbit||todayISO(),"date")+field("Tanggal jatuh tempo","fTempo",invoice?.tanggal_jatuh_tempo||todayISO(),"date")+field("Jumlah tagihan (Rp)","fJumlah",invoice?.jumlah_tagihan||"","number",true,'min="1" step="1"')+field("Keterangan","fKeterangan",invoice?.keterangan||"", "text",false);
+  const installmentFields=invoice?"":selectField("Buat dengan Cicilan?","fCicilan",[{value:"tidak",label:"Tidak"},{value:"ya",label:"Ya"}],"tidak")+`<div id="installmentFields" class="hidden"><div class="form-group"><label for="fJumlahCicilan">Jumlah Cicilan (kali)</label><input id="fJumlahCicilan" type="number" min="1" step="1" inputmode="numeric" required disabled></div>${selectField("Interval","fInterval",[{value:"mingguan",label:"Mingguan"},{value:"bulanan",label:"Bulanan"}],"bulanan")}</div>`;
+  const fields=selectField("Siswa","fSiswa",students,invoice?.id_siswa)+selectField("Program kursus","fProgram",programs,chosenProgramId)+field("Periode tagihan","fPeriode",invoice?.periode||new Date().toLocaleDateString("id-ID",{month:"long",year:"numeric"}))+field("Tanggal diterbitkan","fTerbit",invoice?.tanggal_terbit||todayISO(),"date")+field("Tanggal jatuh tempo","fTempo",invoice?.tanggal_jatuh_tempo||todayISO(),"date")+field("Jumlah tagihan (Rp)","fJumlah",invoice?.jumlah_tagihan||"","number",true,'min="1" step="1"')+installmentFields+field("Keterangan","fKeterangan",invoice?.keterangan||"", "text",false);
   openModal(modalForm(invoice?`Edit ${invoiceNumber(id)}`:"Buat tagihan","Jumlah pembayaran tidak boleh melebihi nilai tagihan.",fields,"Simpan tagihan"));
+  if(!invoice){
+    const toggleInstallmentFields=()=>{
+      const enabled=$("fCicilan").value==="ya";
+      $("installmentFields").classList.toggle("hidden",!enabled);
+      $("fJumlahCicilan").disabled=!enabled;
+      $("fInterval").disabled=!enabled;
+    };
+    $("fCicilan").addEventListener("change",toggleInstallmentFields);
+  }
   $("fProgram").addEventListener("change",()=>{if(!invoice){const selected=state.program.find(item=>item.id_program===Number($("fProgram").value));$("fJumlah").value=selected?.biaya_bulanan||""}});
   if(!invoice){const selected=state.program.find(item=>item.id_program===Number($("fProgram").value));$("fJumlah").value=selected?.biaya_bulanan||""}
-  $("recordForm").onsubmit=async event=>{event.preventDefault();const payload={id_siswa:Number($("fSiswa").value),id_program:Number($("fProgram").value),periode:$("fPeriode").value.trim(),tanggal_terbit:$("fTerbit").value,tanggal_jatuh_tempo:$("fTempo").value,jumlah_tagihan:Number($("fJumlah").value),keterangan:$("fKeterangan").value.trim()||null};await saveRecord("tagihan",payload,"id_tagihan",id)};
+  $("recordForm").onsubmit=async event=>{
+    event.preventDefault();
+    const submitButton=$("recordForm").querySelector('[type="submit"]');if(submitButton.disabled)return;
+    const payload={id_siswa:Number($("fSiswa").value),id_program:Number($("fProgram").value),periode:$("fPeriode").value.trim(),tanggal_terbit:$("fTerbit").value,tanggal_jatuh_tempo:$("fTempo").value,jumlah_tagihan:Number($("fJumlah").value),keterangan:$("fKeterangan").value.trim()||null};
+    const installmentCount=invoice?0:Number($("fJumlahCicilan")?.value);
+    const totalCents=Math.round(payload.jumlah_tagihan*100);
+    if(!invoice&&$("fCicilan").value==="ya"&&(!Number.isSafeInteger(installmentCount)||installmentCount<1||installmentCount>totalCents))return toast("Jumlah cicilan harus berupa bilangan bulat dan tidak melebihi nominal tagihan.");
+    submitButton.disabled=true;
+    try{
+      if(invoice||$("fCicilan").value!=="ya"){
+        const saved=await saveRecord("tagihan",payload,"id_tagihan",id);if(!saved)submitButton.disabled=false;return;
+      }
+      const {data:createdInvoice,error:invoiceError}=await supabaseClient.from("tagihan").insert(payload).select("id_tagihan").single();
+      if(invoiceError){toast(invoiceError.message);submitButton.disabled=false;return}
+      const baseCents=Math.floor(totalCents/installmentCount);const remainderCents=totalCents%installmentCount;
+      const schedule=Array.from({length:installmentCount},(_,index)=>({
+        id_tagihan:createdInvoice.id_tagihan,
+        urutan_cicilan:index+1,
+        tanggal_jatuh_tempo:installmentDueDate(payload.tanggal_jatuh_tempo,$("fInterval").value,index),
+        jumlah_cicilan:(baseCents+(index<remainderCents?1:0))/100
+      }));
+      const {error:scheduleError}=await supabaseClient.from("jadwal_cicilan").insert(schedule);
+      if(scheduleError){
+        const {error:rollbackError}=await supabaseClient.from("tagihan").delete().eq("id_tagihan",createdInvoice.id_tagihan);
+        if(rollbackError){closeModal();await loadAll();return toast(`Jadwal cicilan gagal disimpan dan tagihan ${invoiceNumber(createdInvoice.id_tagihan)} tidak dapat dibatalkan: ${scheduleError.message}`)}
+        toast(`Tagihan dibatalkan karena jadwal cicilan gagal disimpan: ${scheduleError.message}`);submitButton.disabled=false;return;
+      }
+      closeModal();await loadAll();toast("Tagihan dan jadwal cicilan tersimpan.");
+    }catch(error){submitButton.disabled=false;toast(error.message)}
+  };
 }
 window.editTagihan=id=>tagihanForm(id);
-window.deleteTagihan=async id=>{if(state.pembayaran.some(payment=>payment.id_tagihan===id))return toast("Tagihan dengan pembayaran tercatat tidak dapat dihapus.");if(!confirm("Hapus tagihan ini?"))return;const {error}=await supabaseClient.from("tagihan").delete().eq("id_tagihan",id);if(error)return toast(error.message);toast("Tagihan dihapus.");await loadAll()};
+window.deleteTagihan=async id=>{if(state.pembayaran.some(payment=>payment.id_tagihan===id))return toast("Tagihan dengan pembayaran tercatat tidak dapat dihapus.");if(!confirm("Hapus tagihan ini?"))return;const {error}=await supabaseClient.from("tagihan").delete().eq("id_tagihan",id);if(error)return toast(error.message);await logActivity("DELETE","tagihan");toast("Tagihan dihapus.");await loadAll()};
 
 $("addPembayaranBtn").onclick=()=>pembayaranForm();
 function pembayaranForm(id=null){
   const payment=state.pembayaran.find(item=>item.id_pembayaran===id);const outstanding=state.tagihan.filter(invoice=>payment?invoice.id_tagihan===payment.id_tagihan:balance(invoice)>0);
   if(!outstanding.length)return toast("Belum ada tagihan dengan sisa pembayaran.");
   const invoiceOptions=outstanding.map(invoice=>({value:invoice.id_tagihan,label:`${invoiceNumber(invoice.id_tagihan)} · ${studentName(invoice.id_siswa)} · sisa ${rupiah(balance(invoice)+(payment?.id_tagihan===invoice.id_tagihan&&isVerifiedPayment(payment)?Number(payment.jumlah_bayar):0))}`}));
-  const fields=selectField("Tagihan","fTagihan",invoiceOptions,payment?.id_tagihan)+field("Tanggal pembayaran","fTanggal",payment?.tanggal_bayar||todayISO(),"date")+`<div class="form-group"><label for="fJumlah">Jumlah pembayaran (Rp)</label><div class="preset-buttons"><button type="button" class="preset-btn" id="btnLunas" aria-pressed="false">Lunas</button><button type="button" class="preset-btn" id="btnDP" aria-pressed="false">DP 50%</button></div><input id="fJumlah" type="number" min="1" step="1" value="${payment?.jumlah_bayar||""}" required></div>`+selectField("Metode pembayaran","fMetode",["Tunai","Transfer bank","QRIS"].map(value=>({value,label:value})),payment?.metode||"Transfer bank")+field("Nomor referensi (opsional)","fReferensi",payment?.referensi||"", "text",false);
+  const fields=selectField("Tagihan","fTagihan",invoiceOptions,payment?.id_tagihan)+field("Tanggal pembayaran","fTanggal",payment?.tanggal_bayar||todayISO(),"date")+`<div class="form-group"><label for="fJumlah">Jumlah pembayaran (Rp)</label><div id="paymentPresetButtons" class="preset-buttons" aria-live="polite">Memuat pilihan pembayaran...</div><input id="fJumlah" type="number" min="0.01" step="0.01" value="${payment?.jumlah_bayar||""}" required></div>`+selectField("Metode pembayaran","fMetode",["Tunai","Transfer bank","QRIS"].map(value=>({value,label:value})),payment?.metode||"Transfer bank")+field("Nomor referensi (opsional)","fReferensi",payment?.referensi||"", "text",false);
   openModal(modalForm(payment?"Edit pembayaran":"Catat pembayaran","Pembayaran akan mengurangi saldo piutang secara otomatis.",fields,"Simpan pembayaran"));
+  const presetContainer=$("paymentPresetButtons");const submitButton=$("recordForm").querySelector('[type="submit"]');let selectedPreset=null;let schedulesForInvoice=[];let presetsReady=false;
   const getMaxAmount=()=>{const invoiceId=Number($("fTagihan").value);const bill=state.tagihan.find(item=>item.id_tagihan===invoiceId);return balance(bill)+(payment?.id_tagihan===invoiceId&&isVerifiedPayment(payment)?Number(payment.jumlah_bayar):0)};
-  let selectedAmountPreset=null;
-  const chooseAmountPreset=preset=>{selectedAmountPreset=preset;["btnLunas","btnDP"].forEach(buttonId=>{const selected=buttonId===(preset==="lunas"?"btnLunas":"btnDP");$(buttonId).classList.toggle("is-selected",selected);$(buttonId).setAttribute("aria-pressed",String(selected))});$("fJumlah").value=preset==="lunas"?getMaxAmount():Math.round(getMaxAmount()/2)};
-  $("btnLunas").addEventListener("click",()=>chooseAmountPreset("lunas"));
-  $("btnDP").addEventListener("click",()=>chooseAmountPreset("dp"));
-  $("fTagihan").addEventListener("change",()=>{if(selectedAmountPreset)chooseAmountPreset(selectedAmountPreset)});
-  $("recordForm").onsubmit=async event=>{event.preventDefault();const invoiceId=Number($("fTagihan").value);const amount=Number($("fJumlah").value);const bill=state.tagihan.find(item=>item.id_tagihan===invoiceId);const available=balance(bill)+(payment?.id_tagihan===invoiceId&&isVerifiedPayment(payment)?Number(payment.jumlah_bayar):0);if(!selectedAmountPreset)return toast("Pilih preset Lunas atau DP 50% sebelum menyimpan.");const presetAmount=selectedAmountPreset==="lunas"?available:Math.round(available/2);if(amount!==presetAmount)return toast(`Nominal ${selectedAmountPreset==="lunas"?"Lunas":"DP 50%"} harus tepat ${rupiah(presetAmount)}.`);if(amount>available)return toast(`Maksimal pembayaran untuk tagihan ini ${rupiah(available)}.`);const payload={id_tagihan:invoiceId,tanggal_bayar:$("fTanggal").value,jumlah_bayar:amount,status_verifikasi:payment?.status_verifikasi||"Pending",metode:$("fMetode").value,referensi:$("fReferensi").value.trim()||null};const result=id?await supabaseClient.from("pembayaran").update(payload).eq("id_pembayaran",id).select().single():await supabaseClient.from("pembayaran").insert(payload).select().single();if(result.error)return toast(result.error.message);closeModal();await loadAll();if(!id)toast("Pembayaran tersimpan sebagai Pending. Verifikasi melalui daftar pembayaran.")};
+  const scheduleRemainingCents=schedule=>{
+    const paidCents=state.pembayaran.filter(item=>Number(item.id_jadwal)===Number(schedule.id_jadwal)&&item.id_pembayaran!==payment?.id_pembayaran).reduce((sum,item)=>sum+Math.round(Number(item.jumlah_bayar)*100),0);
+    return Math.max(0,Math.round(Number(schedule.jumlah_cicilan)*100)-paidCents);
+  };
+  const selectSchedulePreset=(schedule,remainingCents,updateAmount=true)=>{
+    selectedPreset={type:"cicilan",scheduleId:Number(schedule.id_jadwal),maxCents:remainingCents};
+    presetContainer.querySelectorAll(".preset-btn").forEach(button=>button.classList.toggle("is-selected",Number(button.dataset.scheduleId)===Number(schedule.id_jadwal)));
+    if(updateAmount)$("fJumlah").value=(remainingCents/100).toFixed(2);
+  };
+  const loadPaymentPresets=async invoiceId=>{
+    presetsReady=false;selectedPreset=null;submitButton.disabled=true;presetContainer.textContent="Memuat pilihan pembayaran...";
+    const {data,error}=await supabaseClient.from("jadwal_cicilan").select("id_jadwal,urutan_cicilan,jumlah_cicilan,status").eq("id_tagihan",invoiceId).order("urutan_cicilan");
+    if(error){presetContainer.textContent="Jadwal cicilan gagal dimuat.";toast(`Gagal memuat jadwal cicilan: ${error.message}`);return}
+    schedulesForInvoice=data||[];
+    if(!schedulesForInvoice.length){
+      presetContainer.innerHTML='<button type="button" class="preset-btn" data-preset-type="lunas" aria-pressed="false">Lunas</button><button type="button" class="preset-btn" data-preset-type="dp" aria-pressed="false">DP 50%</button>';
+    }else{
+      const availableSchedules=schedulesForInvoice.map(schedule=>({schedule,remainingCents:scheduleRemainingCents(schedule)})).filter(item=>item.remainingCents>0);
+      presetContainer.innerHTML=availableSchedules.map(({schedule,remainingCents})=>`<button type="button" class="preset-btn" data-preset-type="cicilan" data-schedule-id="${schedule.id_jadwal}" aria-pressed="false">Cicilan ke-${Number(schedule.urutan_cicilan)} (${rupiah(remainingCents/100)})</button>`).join("")||'<span class="muted">Semua cicilan sudah lunas.</span>';
+      const selectedSchedule=availableSchedules.find(item=>Number(item.schedule.id_jadwal)===Number(payment?.id_jadwal));
+      if(selectedSchedule)selectSchedulePreset(selectedSchedule.schedule,selectedSchedule.remainingCents,false);
+    }
+    presetsReady=true;submitButton.disabled=false;
+  };
+  presetContainer.addEventListener("click",event=>{
+    const button=event.target.closest(".preset-btn");if(!button)return;
+    if(button.dataset.presetType==="cicilan"){
+      const schedule=schedulesForInvoice.find(item=>Number(item.id_jadwal)===Number(button.dataset.scheduleId));
+      if(schedule)selectSchedulePreset(schedule,scheduleRemainingCents(schedule));
+      return;
+    }
+    const maxAmountCents=Math.round(getMaxAmount()*100);const presetAmountCents=button.dataset.presetType==="lunas"?maxAmountCents:Math.round(maxAmountCents/2);
+    selectedPreset={type:"tagihan",preset:button.dataset.presetType,amountCents:presetAmountCents};
+    presetContainer.querySelectorAll(".preset-btn").forEach(item=>item.classList.toggle("is-selected",item===button));
+    $("fJumlah").value=(presetAmountCents/100).toFixed(2);
+  });
+  $("fTagihan").addEventListener("change",()=>{$("fJumlah").value="";loadPaymentPresets(Number($("fTagihan").value))});
+  loadPaymentPresets(Number($("fTagihan").value));
+  $("recordForm").onsubmit=async event=>{
+    event.preventDefault();if(!presetsReady)return toast("Pilihan pembayaran belum siap.");
+    const invoiceId=Number($("fTagihan").value);const amount=Number($("fJumlah").value);const amountCents=Math.round(amount*100);const bill=state.tagihan.find(item=>item.id_tagihan===invoiceId);
+    if(!selectedPreset)return toast("Pilih cicilan atau preset pembayaran sebelum menyimpan.");
+    if(amountCents<1)return toast("Jumlah pembayaran harus lebih dari nol.");
+    if(selectedPreset.type==="cicilan"&&amountCents>selectedPreset.maxCents)return toast(`Nominal melebihi sisa cicilan ${rupiah(selectedPreset.maxCents/100)}.`);
+    if(selectedPreset.type==="tagihan"&&amountCents!==selectedPreset.amountCents)return toast(`Nominal preset ${selectedPreset.preset==="lunas"?"Lunas":"DP 50%"} harus tepat ${rupiah(selectedPreset.amountCents/100)}.`);
+    const invoiceAvailableCents=Math.round((balance(bill)+(payment?.id_tagihan===invoiceId&&isVerifiedPayment(payment)?Number(payment.jumlah_bayar):0))*100);
+    if(amountCents>invoiceAvailableCents)return toast(`Maksimal pembayaran untuk tagihan ini ${rupiah(invoiceAvailableCents/100)}.`);
+    submitButton.disabled=true;
+    const payload={id_tagihan:invoiceId,id_jadwal:selectedPreset.type==="cicilan"?selectedPreset.scheduleId:null,tanggal_bayar:$("fTanggal").value,jumlah_bayar:amountCents/100,status_verifikasi:payment?.status_verifikasi||"Pending",metode:$("fMetode").value,referensi:$("fReferensi").value.trim()||null};
+    const result=id?await supabaseClient.from("pembayaran").update(payload).eq("id_pembayaran",id).select().single():await supabaseClient.from("pembayaran").insert(payload).select().single();
+    if(result.error){submitButton.disabled=false;return toast(result.error.message)}
+    if(id)await logActivity("UPDATE","pembayaran");
+    closeModal();await loadAll();if(!id)toast("Pembayaran tersimpan sebagai Pending. Status cicilan diperbarui; verifikasi melalui daftar pembayaran.");
+  };
 }
-window.verifyPayment=async id=>{const {data,error}=await supabaseClient.from("pembayaran").update({status_verifikasi:"Terverifikasi"}).eq("id_pembayaran",Number(id)).eq("status_verifikasi","Pending").select().single();if(error)return toast(error.message);await loadAll();showPaymentReceipt(data)};
+window.verifyPayment=async id=>{if(state.userRole!=="owner")return toast("Hanya owner yang dapat memverifikasi pembayaran.");const {data,error}=await supabaseClient.from("pembayaran").update({status_verifikasi:"Terverifikasi"}).eq("id_pembayaran",Number(id)).eq("status_verifikasi","Pending").select().single();if(error)return toast(error.message);await logActivity("UPDATE","pembayaran");await loadAll();showPaymentReceipt(data)};
 window.editPembayaran=id=>pembayaranForm(id);
-window.deletePembayaran=async id=>{if(!confirm("Hapus pembayaran ini? Saldo piutang akan bertambah kembali."))return;const {error}=await supabaseClient.from("pembayaran").delete().eq("id_pembayaran",id);if(error)return toast(error.message);toast("Pembayaran dihapus; saldo piutang diperbarui.");await loadAll()};
+window.deletePembayaran=async id=>{if(state.userRole!=="owner")return toast("Hanya owner yang dapat menghapus pembayaran.");if(!confirm("Hapus pembayaran ini? Saldo piutang akan bertambah kembali."))return;const {error}=await supabaseClient.from("pembayaran").delete().eq("id_pembayaran",id);if(error)return toast(error.message);await logActivity("DELETE","pembayaran");toast("Pembayaran dihapus; saldo piutang diperbarui.");await loadAll()};
 
 restoreSettings();
 restoreDashboardCache();
-loadAll();
-});
+async function startAuthenticatedApp(){
+  const {data,error}=await supabaseClient.auth.getSession();
+  if(error||!data.session){window.location.replace("login.html");return}
+  $("authEmail").textContent=data.session.user.email||"Akun admin";
+  const {data:profile,error:profileError}=await supabaseClient.from("profiles").select("role").eq("user_id",data.session.user.id).maybeSingle();
+  state.userRole=profile?.role==="owner"?"owner":"admin";
+  if(profileError)console.error("Gagal memuat profil pengguna:",profileError);
+  $("appShell").classList.remove("hidden");
+  $("logoutButton").addEventListener("click",async event=>{
+    const button=event.currentTarget;button.disabled=true;
+    const {error:signOutError}=await supabaseClient.auth.signOut();
+    if(signOutError){button.disabled=false;return toast(signOutError.message)}
+    window.location.replace("login.html");
+  });
+  supabaseClient.auth.onAuthStateChange((event,session)=>{
+    if(event==="SIGNED_OUT"||!session)window.location.replace("login.html");
+  });
+  if(profileError)toast("Profil gagal dimuat; hak akses dibatasi sebagai admin.");
+  await loadAll();
+}
+startAuthenticatedApp();
