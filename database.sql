@@ -68,6 +68,26 @@ CREATE TABLE IF NOT EXISTS public.jadwal_cicilan (
     UNIQUE (id_tagihan, urutan_cicilan)
 );
 
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'public.jadwal_cicilan'::regclass
+            AND conname = 'jadwal_cicilan_id_tagihan_fkey'
+            AND confdeltype = 'c'
+    ) THEN
+        ALTER TABLE public.jadwal_cicilan
+            DROP CONSTRAINT IF EXISTS jadwal_cicilan_id_tagihan_fkey;
+        ALTER TABLE public.jadwal_cicilan
+            ADD CONSTRAINT jadwal_cicilan_id_tagihan_fkey
+            FOREIGN KEY (id_tagihan)
+            REFERENCES public.tagihan(id_tagihan)
+            ON UPDATE CASCADE
+            ON DELETE CASCADE;
+    END IF;
+END;
+$$;
+
 CREATE TABLE IF NOT EXISTS public.profiles (
     user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     role VARCHAR(20) NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'owner')),
